@@ -50,13 +50,13 @@ ARCHITECTURE a OF STOPWATCH_PERIPH IS
   TYPE FIFO_MEMORY IS ARRAY (NATURAL RANGE <>) OF WORD;
 
   -- request latched from SCOMP, synchronized into the CLOCK side
-  SIGNAL access_flag  : STD_LOGIC;
-  SIGNAL access_sync  : STD_LOGIC_VECTOR(2 DOWNTO 0);
-  SIGNAL access_addr  : ADDRESS;
-  SIGNAL access_write : STD_LOGIC;
-  SIGNAL write_data   : WORD;
-  SIGNAL read_data    : WORD;
-  SIGNAL new_access   : STD_LOGIC;
+  SIGNAL access_toggle : STD_LOGIC;
+  SIGNAL access_sync   : STD_LOGIC_VECTOR(2 DOWNTO 0);
+  SIGNAL access_addr   : ADDRESS;
+  SIGNAL access_write  : STD_LOGIC;
+  SIGNAL write_data    : WORD;
+  SIGNAL read_data     : WORD;
+  SIGNAL new_access    : STD_LOGIC;
 
   -- stopwatch and tick counter
   SIGNAL sw_run      : STD_LOGIC;
@@ -97,21 +97,21 @@ BEGIN
   PROCESS (RESETN, CS)
   BEGIN
     IF (RESETN = '0') THEN
-      access_flag  <= '0';
-      access_addr  <= CTRL;
-      access_write <= '0';
-      write_data   <= (OTHERS => '0');
+      access_toggle <= '0';
+      access_addr   <= CTRL;
+      access_write  <= '0';
+      write_data    <= (OTHERS => '0');
     ELSIF RISING_EDGE(CS) THEN
-      access_addr  <= IO_ADDR;
-      access_write <= IO_WRITE;
-      access_flag  <= NOT access_flag;
+      access_addr   <= IO_ADDR;
+      access_write  <= IO_WRITE;
+      access_toggle <= NOT access_toggle;
       IF (IO_WRITE = '1') THEN
         write_data <= IO_DATA;
       END IF;
     END IF;
   END PROCESS;
 
-  -- a flag changing value = SCOMP started another access
+  -- two synchronizer stages, then one stage to detect the change
   new_access <= access_sync(2) XOR access_sync(1);
 
   -- The CPU samples the response after the synchronized access is handled.
@@ -135,8 +135,6 @@ BEGIN
   -- ---------------------------------------------------------------
   PROCESS (RESETN, CLOCK)
     VARIABLE response   : WORD;
-    VARIABLE lap_push   : BOOLEAN;
-    VARIABLE lap_pop    : BOOLEAN;
     VARIABLE event_push : BOOLEAN;
     VARIABLE event_pop  : BOOLEAN;
   BEGIN
@@ -164,7 +162,7 @@ BEGIN
 
     ELSIF RISING_EDGE(CLOCK) THEN
 
-      access_sync <= access_sync(1 DOWNTO 0) & access_flag;
+      access_sync <= access_sync(1 DOWNTO 0) & access_toggle;
       btn_sync    <= btn_sync(0) & BTN;
 
       -- count up if running
@@ -194,132 +192,121 @@ BEGIN
         btn_count <= btn_count + 1;
       END IF;
 
-      lap_push  := FALSE;
-      lap_pop   := FALSE;
       event_pop := FALSE;
 
       -- commands from SCOMP
-      IF (new_access = '1') THEN
-        IF (access_write = '1') THEN
-          CASE access_addr IS
+      IF (new_access = '1' AND access_write = '1') THEN
+        CASE access_addr IS
 
-            WHEN CTRL =>              -- 0x70 CTRL
-              sw_run <= write_data(0);
-              sw_res <= write_data(5 DOWNTO 4);
-              IF (write_data(5 DOWNTO 4) /= sw_res OR write_data(1) = '1') THEN
-                tick_count <= 0;
-              END IF;
-              IF (write_data(1) = '1') THEN
-                sw_time  <= (OTHERS => '0');
-                sw_ovf   <= '0';
-                lap_rd   <= 0;
-                lap_wr   <= 0;
-                lap_cnt  <= 0;
-                lap_lost <= '0';
-              END IF;
+          WHEN CTRL =>
+            sw_run <= write_data(0);
+            sw_res <= write_data(5 DOWNTO 4);
+            IF (write_data(5 DOWNTO 4) /= sw_res OR write_data(1) = '1') THEN
+              tick_count <= 0;
+            END IF;
+            IF (write_data(1) = '1') THEN
+              sw_time  <= (OTHERS => '0');
+              sw_ovf   <= '0';
+              lap_rd   <= 0;
+              lap_wr   <= 0;
+              lap_cnt  <= 0;
+              lap_lost <= '0';
+            END IF;
 
-            WHEN LAP =>               -- 0x72 record a lap
-              lap_push := TRUE;
+          WHEN LAP =>
+            IF (lap_cnt = LAP_DEPTH) THEN
+              lap_lost <= '1';
+            ELSE
+              lap_mem(lap_wr) <= STD_LOGIC_VECTOR(sw_time);
+              lap_wr <= (lap_wr + 1) MOD LAP_DEPTH;
+              lap_cnt <= lap_cnt + 1;
+            END IF;
 
-            WHEN EVT_CTRL =>          -- 0x74 EVT_CTRL
-              evt_en <= write_data(0);
-              IF (write_data(1) = '1') THEN
-                -- Clearing the FIFO takes priority over a coincident press.
-                event_push := FALSE;
-                evt_rd   <= 0;
-                evt_wr   <= 0;
-                evt_cnt  <= 0;
-                evt_lost <= '0';
-              END IF;
+          WHEN EVT_CTRL =>
+            evt_en <= write_data(0);
 
-            WHEN OTHERS =>
-              NULL;
+          WHEN OTHERS =>
+            NULL;
 
-          END CASE;
-        ELSE
-          -- what SCOMP sees when it reads each address
-          response := (OTHERS => '0');
-          CASE access_addr IS
+        END CASE;
+      -- Return a stable snapshot and pop only when a queue has an entry.
+      ELSIF (new_access = '1' AND access_write = '0') THEN
+        response := (OTHERS => '0');
+        CASE access_addr IS
 
-            WHEN CTRL =>              -- 0x70 CTRL
-              response(0)          := sw_run;
-              response(5 DOWNTO 4) := sw_res;
+          WHEN CTRL =>
+            response(0)          := sw_run;
+            response(5 DOWNTO 4) := sw_res;
 
-            WHEN ELAPSED =>           -- 0x71 TIME
-              response := STD_LOGIC_VECTOR(sw_time);
+          WHEN ELAPSED =>
+            response := STD_LOGIC_VECTOR(sw_time);
 
-            WHEN LAP =>               -- 0x72 oldest lap (0 if empty)
-              IF (lap_cnt /= 0) THEN
-                response := lap_mem(lap_rd);
-                lap_pop := TRUE;
-              END IF;
+          WHEN LAP =>
+            IF (lap_cnt /= 0) THEN
+              response := lap_mem(lap_rd);
+              lap_rd <= (lap_rd + 1) MOD LAP_DEPTH;
+              lap_cnt <= lap_cnt - 1;
+            END IF;
 
-            WHEN STATUS =>            -- 0x73 STATUS
-              response(3 DOWNTO 0) := STD_LOGIC_VECTOR(TO_UNSIGNED(lap_cnt, 4));
-              IF (lap_cnt = LAP_DEPTH) THEN
-                response(4) := '1';
-              END IF;
-              response(5) := lap_lost;
-              response(6) := sw_ovf;
-              response(7) := sw_run;
+          WHEN STATUS =>
+            response(3 DOWNTO 0) := STD_LOGIC_VECTOR(TO_UNSIGNED(lap_cnt, 4));
+            IF (lap_cnt = LAP_DEPTH) THEN
+              response(4) := '1';
+            END IF;
+            response(5) := lap_lost;
+            response(6) := sw_ovf;
+            response(7) := sw_run;
 
-            WHEN EVT_CTRL =>          -- 0x74 EVT_CTRL
-              response(0) := evt_en;
+          WHEN EVT_CTRL =>
+            response(0) := evt_en;
 
-            WHEN EVT_READ =>          -- 0x75 oldest event (0 if empty)
-              IF (evt_cnt /= 0) THEN
-                response := evt_mem(evt_rd);
-                event_pop := TRUE;
-              END IF;
+          WHEN EVT_READ =>
+            IF (evt_cnt /= 0) THEN
+              response := evt_mem(evt_rd);
+              event_pop := TRUE;
+            END IF;
 
-            WHEN EVT_STATUS =>        -- 0x76 EVT_STATUS
-              response(4 DOWNTO 0) := STD_LOGIC_VECTOR(TO_UNSIGNED(evt_cnt, 5));
-              IF (evt_cnt = EVT_DEPTH) THEN
-                response(5) := '1';
-              END IF;
-              response(6) := evt_lost;
-              response(7) := evt_en;
+          WHEN EVT_STATUS =>
+            response(4 DOWNTO 0) := STD_LOGIC_VECTOR(TO_UNSIGNED(evt_cnt, 5));
+            IF (evt_cnt = EVT_DEPTH) THEN
+              response(5) := '1';
+            END IF;
+            response(6) := evt_lost;
+            response(7) := evt_en;
 
-            WHEN OTHERS =>
-              NULL;
+          WHEN OTHERS =>
+            NULL;
 
-          END CASE;
-          read_data <= response;
-        END IF;
+        END CASE;
+        read_data <= response;
       END IF;
 
-      -- A bus strobe can either record or read a lap. Reading an empty
-      -- queue never schedules a later pop.
-      IF (lap_push) THEN
-        IF (lap_cnt = LAP_DEPTH) THEN
-          lap_lost <= '1';
-        ELSE
-          lap_mem(lap_wr) <= STD_LOGIC_VECTOR(sw_time);
-          lap_wr <= (lap_wr + 1) MOD LAP_DEPTH;
-          lap_cnt <= lap_cnt + 1;
-        END IF;
-      ELSIF (lap_pop) THEN
-        lap_rd <= (lap_rd + 1) MOD LAP_DEPTH;
-        lap_cnt <= lap_cnt - 1;
-      END IF;
-
+      -- Clear takes priority over a button press on the same clock edge.
       -- A hardware press can coincide with a CPU read. Return the old
       -- head and reuse its slot when full, keeping the occupancy unchanged.
-      IF (event_push AND evt_cnt = EVT_DEPTH AND NOT event_pop) THEN
-        evt_lost <= '1';
-        event_push := FALSE;
-      END IF;
-      IF (event_push) THEN
-        evt_mem(evt_wr) <= STD_LOGIC_VECTOR(sw_time);
-        evt_wr <= (evt_wr + 1) MOD EVT_DEPTH;
-      END IF;
-      IF (event_pop) THEN
-        evt_rd <= (evt_rd + 1) MOD EVT_DEPTH;
-      END IF;
-      IF (event_push AND NOT event_pop) THEN
-        evt_cnt <= evt_cnt + 1;
-      ELSIF (event_pop AND NOT event_push) THEN
-        evt_cnt <= evt_cnt - 1;
+      IF (new_access = '1' AND access_write = '1' AND access_addr = EVT_CTRL
+          AND write_data(1) = '1') THEN
+        evt_rd   <= 0;
+        evt_wr   <= 0;
+        evt_cnt  <= 0;
+        evt_lost <= '0';
+      ELSE
+        IF (event_push AND evt_cnt = EVT_DEPTH AND NOT event_pop) THEN
+          evt_lost <= '1';
+          event_push := FALSE;
+        END IF;
+        IF (event_push) THEN
+          evt_mem(evt_wr) <= STD_LOGIC_VECTOR(sw_time);
+          evt_wr <= (evt_wr + 1) MOD EVT_DEPTH;
+        END IF;
+        IF (event_pop) THEN
+          evt_rd <= (evt_rd + 1) MOD EVT_DEPTH;
+        END IF;
+        IF (event_push AND NOT event_pop) THEN
+          evt_cnt <= evt_cnt + 1;
+        ELSIF (event_pop AND NOT event_push) THEN
+          evt_cnt <= evt_cnt - 1;
+        END IF;
       END IF;
 
     END IF;
