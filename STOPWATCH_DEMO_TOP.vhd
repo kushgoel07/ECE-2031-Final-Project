@@ -47,7 +47,6 @@ ARCHITECTURE a OF STOPWATCH_DEMO_TOP IS
   END COMPONENT;
 
   SIGNAL clock_10MHz : STD_LOGIC;
-  SIGNAL clock_10Hz  : STD_LOGIC;
   SIGNAL resetn      : STD_LOGIC;
   SIGNAL io_read     : STD_LOGIC;
   SIGNAL io_write    : STD_LOGIC;
@@ -64,11 +63,6 @@ BEGIN
   clocks : PLL_main
     PORT MAP (refclk => clock_50, rst => NOT KEY0,
               outclk_0 => clock_10MHz, locked => resetn);
-
-  slow_clocks : ENTITY WORK.clk_div
-    PORT MAP (clock_10MHz => clock_10MHz, clock_10Hz => clock_10Hz,
-              clock_100kHz => OPEN, clock_10kHz => OPEN, clock_100Hz => OPEN,
-              clock_32Hz => OPEN, clock_4Hz => OPEN);
 
   cpu : ENTITY WORK.SCOMP
     PORT MAP (clock => clock_10MHz, resetn => resetn, IO_READ => io_read,
@@ -95,10 +89,6 @@ BEGIN
   leds : ENTITY WORK.DIG_OUT
     PORT MAP (RESETN => resetn, IO_ADDR => io_addr, IO_WRITE => io_write,
               IO_DATA => io_data, EXT_WIRES => led_data);
-
-  board_timer : ENTITY WORK.TIMER
-    PORT MAP (CLOCK => clock_10Hz, RESETN => resetn, IO_ADDR => io_addr,
-              IO_READ => io_read, IO_WRITE => io_write, IO_DATA => io_data);
 
   displays : HEX_DISP_6
     PORT MAP (RESETN => resetn, IO_ADDR => io_addr, IO_WRITE => io_write,

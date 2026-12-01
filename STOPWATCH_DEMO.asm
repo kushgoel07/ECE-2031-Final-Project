@@ -135,11 +135,12 @@ ShowLastRead:
     OUT     Hex1
 
 NextScan:
-    ; The stock Lab 8 timer gives about 100 ms between switch samples.
-    OUT     Timer
-WaitTick:
-    IN      Timer
-    JZERO   WaitTick
+    ; Each pass takes about 18 ms at the Lab 8 CPU clock of 10 MHz.
+    ; Keep scanning even on a project without the stock timer.
+    LOAD    ScanDelay
+DelayLoop:
+    ADDI    -1
+    JNZ     DelayLoop
     JUMP    Scan
 
 ; Check occupancy before the destructive read. Timestamp zero is valid.
@@ -188,6 +189,8 @@ DisplayBits:        DW 0
 LastTime:           DW 0
 LastTag:            DW 0
 
+ScanDelay:          DW 30000
+
 ; Switch masks
 RunSwitch:          DW &H0001
 ResolutionSwitches: DW &H0006
@@ -211,7 +214,6 @@ EnabledBit:         DW &H0080
 
 Switches    EQU &H00
 LEDs        EQU &H01
-Timer       EQU &H02
 Hex0        EQU &H04
 Hex1        EQU &H05
 StopCtrl    EQU &H70

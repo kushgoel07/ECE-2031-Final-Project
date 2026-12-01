@@ -18,9 +18,10 @@ code followed by a status digit. The right display shows the elapsed count.
 | KEY1 | Captures an event timestamp in hardware when SW7 is up. |
 | KEY0 | Resets the system. |
 
-For SW3–SW6 and SW8, hold the switch up for about a quarter second and then
-down for about a quarter second before using it again. The program waits for
-two matching switch samples. KEY1 uses the stopwatch's own hardware debounce.
+For SW3–SW6 and SW8, hold the switch up for at least a tenth of a second and
+then down for at least a tenth of a second before using it again. The program
+samples about every 18 ms and waits for two matching samples. KEY1 uses the
+stopwatch's own hardware debounce.
 
 ## What to show
 
@@ -49,8 +50,8 @@ previous result until another read or KEY0, including when a queue is cleared.
 ## Build and load
 
 1. Start with a copy of the Lab 8 Quartus project for the DE10-Standard
-   (device `5CSXFC6D6F31C6`). Keep its SCOMP processor, PLL, clock divider,
-   stock I/O blocks, and board pin assignments.
+   (device `5CSXFC6D6F31C6`). Keep its SCOMP processor, PLL,
+   switch, LED, and display I/O blocks, and board pin assignments.
 2. Assemble [STOPWATCH_DEMO.asm](STOPWATCH_DEMO.asm) with the course SCASM
    and put the resulting `STOPWATCH_DEMO.mif` beside `SCOMP.qpf`. In
    `SCOMP.vhd`, change the memory's `init_file` to `"STOPWATCH_DEMO.mif"`.
@@ -70,8 +71,8 @@ previous result until another read or KEY0, including when a queue is cleared.
    ```
 
    The demo top uses the board's 50 MHz clock for the stopwatch, the
-   Lab 8 PLL's 10 MHz output for SCOMP, and the stock 10 Hz timer to
-   pace the software display and switch reads. It asserts the stopwatch's
+   Lab 8 PLL's 10 MHz output for SCOMP. A short software delay paces
+   the display and switch reads. The demo asserts the stopwatch's
    `CS` only during SCOMP accesses to `0x70–0x7F`.
    If the project has no timing constraints, add `SCOMP.sdc` as an SDC
    file in Quartus and put these lines in it.
@@ -84,3 +85,7 @@ previous result until another read or KEY0, including when a queue is cleared.
 
 4. Compile in Quartus and program `output_files/SCOMP.sof` using the
    Programmer and USB-Blaster. Press KEY0 before starting the demo.
+
+For a quick board check, raise SW7 and verify that LEDR9 turns on. Lower
+SW7 and check that it turns off. Then raise SW2 and SW0 and check that
+the left display shows `21` and the right count advances.
