@@ -2,6 +2,12 @@
 
 SCOMP I/O addresses 0x70–0x7F are reserved for this peripheral. All registers are 16 bits.
 
+The peripheral defaults to a 50 MHz `CLOCK`. Set the address, direction, and any
+write data before asserting `CS`. Use one rising `CS` edge per access and allow at
+least four rising `CLOCK` edges while `CS` is high before sampling read data or
+ending the access. The read response stays latched until the next read. The
+peripheral releases the data bus when deselected, during writes, and during reset.
+
 ## Summary
 
 | Address | Name       | Access | Description                                      |
@@ -22,16 +28,20 @@ SCOMP I/O addresses 0x70–0x7F are reserved for this peripheral. All registers 
 | Bit(s) | Name   | Description                                                  |
 |--------|--------|--------------------------------------------------------------|
 | 0      | RUN    | 1 = run, 0 = pause                                           |
-| 1      | RESET  | Write 1 to clear time, laps, and flags (not stored)          |
+| 1      | RESET  | Write 1 to clear time, laps, LAP_LOST, and OVF. Reads as 0.   |
 | 3:2    | —      | Unused (write 0)                                             |
 | 5:4    | RES    | Resolution: 00 = 1 ms, 01 = 10 ms, 10 = 100 ms, 11 = 1 s     |
 | 15:6   | —      | Unused (write 0)                                             |
 
-Writes set RUN and RES together, so always write the full value (e.g. to pause at 10 ms resolution, write `0x0010`, not `0x0000`).
+Writes set RUN and RES together. To pause at 10 ms resolution, write `0x0010`.
+Pausing preserves the partial tick so it can finish after resume. Resetting or
+changing resolution starts a fresh tick interval. A resolution change preserves
+the numeric elapsed count and queued timestamps. For a stopwatch reading in one
+unit throughout, select the resolution when resetting the stopwatch.
 
 ### 0x71 – TIME (R)
 
-Current elapsed time in units of the selected resolution. Reading does not stop or reset the count. Wraps from 0xFFFF to 0x0000 and sets the overflow flag.
+Current elapsed time in units of the selected resolution. Reading does not stop or reset the count. The value wraps from `0xFFFF` to `0x0000` and sets the overflow flag. Reads, laps, and events that coincide with a timer tick use the timestamp from before that tick.
 
 ### 0x72 – LAP (W/R)
 
@@ -60,11 +70,24 @@ LAP_LOST and OVF stay set until a reset.
 | 1      | CLEAR  | Write 1 to empty the event FIFO and clear EVT_LOST  |
 | 15:2   | —      | Unused (write 0)                                    |
 
-The event input (e.g. a pushbutton) is debounced in hardware. Each clean press stores the current time in the event FIFO without any CPU involvement.
+The active-high event input is synchronized and sampled every 10 ms. Two
+consecutive samples at the new level confirm a transition. A confirmed rising
+edge stores the current stopwatch count, including while the stopwatch is
+paused. A held button generates one event. A confirmed release rearms it.
+Debouncing continues while capture is disabled.
+
+A clear takes priority over a press on the same clock edge. Stopwatch reset
+preserves the event queue. Asserting the hardware reset input resets both queues
+and both controls.
 
 ### 0x75 – EVT_READ (R)
 
-Returns the oldest event timestamp and removes it from the event FIFO (holds 16). Returns 0 if empty.
+Returns the oldest event timestamp and removes it from the event FIFO (holds
+16). An empty read returns 0, even if a press is captured on that clock edge.
+The new event is then available on the next read. If a full FIFO is read at the
+same time as a press, the read returns the old head and the press takes the slot
+it freed. A press that arrives at a full queue with no simultaneous pop is
+dropped and sets EVT_LOST.
 
 ### 0x76 – EVT_STATUS (R)
 
@@ -75,6 +98,8 @@ Returns the oldest event timestamp and removes it from the event FIFO (holds 16)
 | 6      | EVT_LOST  | An event was dropped because the FIFO was full |
 | 7      | EVT_EN    | Event capture is enabled                       |
 | 15:8   | —         | Reads as 0                                     |
+
+EVT_LOST stays set until EVT_CTRL.CLEAR or hardware reset.
 
 ## Example Usage
 
@@ -96,3 +121,15 @@ Returns the oldest event timestamp and removes it from the event FIFO (holds 16)
 - Lap delta (time since last lap)
 - Display-ready (BCD) time format
 - Snapshot-safe reads for wider counts
+
+## Simulation
+
+Run the self-checking testbench with GHDL from the repository root.
+
+```sh
+ghdl -a --std=08 STOPWATCH_PERIPH.vhd STOPWATCH_PERIPH_TB.vhd
+ghdl -r --std=08 STOPWATCH_PERIPH_TB --assert-level=error
+```
+
+The testbench overrides `CLOCKS_PER_MS` to accelerate simulation. The default
+hardware rate is 50,000 clock cycles per millisecond.
