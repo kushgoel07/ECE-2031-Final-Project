@@ -26,7 +26,7 @@ END STOPWATCH_DEMO_TOP;
 
 ARCHITECTURE a OF STOPWATCH_DEMO_TOP IS
 
-  -- These two Lab 8 blocks come from a PLL IP library and a BDF.
+  -- Blocks come from a PLL IP library and a BDF.
   COMPONENT PLL_main IS
     PORT(
       refclk   : IN  STD_LOGIC;
