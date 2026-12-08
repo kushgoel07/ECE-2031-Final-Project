@@ -2,7 +2,7 @@
 ; ECE 2031 Final Project - DE10-Standard stopwatch demo
 ;
 ; SW0 run/pause
-; SW2 1 resolution (00=1ms, 01=10ms, 10=100ms, 11=1s)
+; SW2:1 resolution (00=1ms, 01=10ms, 10=100ms, 11=1s)
 ; SW3 reset stopwatch
 ; SW4 save lap
 ; SW5 read lap
@@ -12,12 +12,17 @@
 ; SW9 shows the last read instead of live time
 ; KEY1 records an event in hardware
 ; KEY0 resets the entire system
-; For SW3-6 and SW8 flip up to trigger and then back down before using again.
+; LEDR3:0 lap count
+; LEDR8:4 event count
+; LEDR9 event capture enabled
 ;
-; Right HEX: tick count. Left HEX in live view: resolution and status nibble.
-; Status bits 3:0: time wrapped, event lost, lap lost, running.
-; Left HEX in read view: A1 lap, E1 event, A0/E0 empty, 00 no read yet.
-; LEDR[3:0] lap count, LEDR[8:4] event count, LEDR[9] capture enabled.
+; For SW6:3 and SW8, flip up to trigger and then back down before using again.
+; Right display shows elapsed time in ticks.
+; Left display with SW9 down shows the resolution and then the status.
+; Resolution 0 is 1 ms, 1 is 10 ms, 2 is 100 ms, and 3 is 1 s.
+; Status adds 1 for running, 2 for lap lost, 4 for event lost, and 8 for wrapped.
+; Left display with SW9 up shows the last read.
+; A1 lap, E1 event, A0 or E0 empty, 00 nothing read yet
 
 ORG 0
     LOADI   0
