@@ -10,19 +10,19 @@
 ; SW7 event enable
 ; SW8 clears events
 ; SW9 shows the last read instead of live time
-; KEY1 records an event in hardware
+; KEY1 records an event in hardware when SW7 is up
 ; KEY0 resets the entire system
 ; LEDR3:0 lap count
 ; LEDR8:4 event count
 ; LEDR9 event capture enabled
 ;
 ; For SW6:3 and SW8, flip up to trigger and then back down before using again.
-; Right display shows elapsed time in ticks.
+; Right display shows elapsed time in ticks (hex).
 ; Left display with SW9 down shows the resolution and then the status.
 ; Resolution 0 is 1 ms, 1 is 10 ms, 2 is 100 ms, and 3 is 1 s.
 ; Status adds 1 for running, 2 for lap lost, 4 for event lost, and 8 for wrapped.
 ; Left display with SW9 up shows the last read.
-; A1 lap, E1 event, A0 or E0 empty, 00 nothing read yet
+; A1 lap read, E1 event read, A0 or E0 empty, 00 nothing read yet
 
 ORG 0
     LOADI   0
