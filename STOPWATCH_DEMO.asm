@@ -1,16 +1,28 @@
 ; STOPWATCH_DEMO.asm
 ; ECE 2031 Final Project - DE10-Standard stopwatch demo
 ;
-; SW0 run/pause        SW2:1 resolution (00=1ms, 01=10ms, 10=100ms, 11=1s)
-; SW3 reset stopwatch  SW4 save lap      SW5 read lap      SW6 read event
-; SW7 event enable     SW8 clear events  SW9 show last read instead of live time
-; KEY1 records an event in hardware. KEY0 resets the entire system.
-; For SW3-6 and SW8, raise for a moment and lower to rearm.
+; SW0 run/pause
+; SW2:1 resolution (00=1ms, 01=10ms, 10=100ms, 11=1s)
+; SW3 reset stopwatch
+; SW4 save lap
+; SW5 read lap
+; SW6 read event
+; SW7 event enable
+; SW8 clears events
+; SW9 shows the last read instead of live time
+; KEY1 records an event in hardware when SW7 is up
+; KEY0 resets the entire system
+; LEDR3:0 lap count
+; LEDR8:4 event count
+; LEDR9 event capture enabled
 ;
-; Right HEX: tick count. Left HEX in live view: resolution and status nibble.
-; Status bits 3:0: time wrapped, event lost, lap lost, running.
-; Left HEX in read view: A1 lap, E1 event, A0/E0 empty, 00 no read yet.
-; LEDR[3:0] lap count, LEDR[8:4] event count, LEDR[9] capture enabled.
+; For SW6:3 and SW8, flip up to trigger and then back down before using again.
+; Right display shows elapsed time in ticks (hex).
+; Left display with SW9 down shows the resolution and then the status.
+; Resolution 0 is 1 ms, 1 is 10 ms, 2 is 100 ms, and 3 is 1 s.
+; Status adds 1 for running, 2 for lap lost, 4 for event lost, and 8 for wrapped.
+; Left display with SW9 up shows the last read.
+; A1 lap read, E1 event read, A0 or E0 empty, 00 nothing read yet
 
 ORG 0
     LOADI   0
@@ -19,13 +31,14 @@ ORG 0
     STORE   LastTime
     STORE   LastTag
 
+; Only accept the switches once two samples in a row match.
 Scan:
     IN      Switches
     STORE   Sample
     XOR     LastSample
     JNZ     NewSample
 
-    ; A second identical sample accepts the switch settings.
+    ; Find which switches were just flipped up since the last scan.
     LOAD    Sample
     XOR     StableSwitches
     AND     Sample
@@ -33,7 +46,7 @@ Scan:
     LOAD    Sample
     STORE   StableSwitches
 
-    ; Shift the resolution into CTRL[5:4] and add RUN and one-shot RESET.
+    ; Put the resolution, run, and reset bits together and send them to CTRL.
     AND     ResolutionSwitches
     SHIFT   3
     STORE   Control
@@ -47,7 +60,7 @@ Scan:
     OR      Control
     OUT     StopCtrl
 
-    ; Shift SW7 into EN and the rising SW8 into CLEAR.
+    ; Send the event enable from SW7 and the clear from SW8 to EVT_CTRL.
     LOAD    StableSwitches
     AND     EnableSwitch
     SHIFT   -7
@@ -135,15 +148,14 @@ ShowLastRead:
     OUT     Hex1
 
 NextScan:
-    ; Each pass takes about 18 ms at the Lab 8 CPU clock of 10 MHz.
-    ; Keep scanning even on a project without the stock timer.
+    ; Wait about 18 ms before scanning the switches again.
     LOAD    ScanDelay
 DelayLoop:
     ADDI    -1
     JNZ     DelayLoop
     JUMP    Scan
 
-; Check occupancy before the destructive read. Timestamp zero is valid.
+; Check that something is saved first since reading removes it and 0 can be a real time.
 ReadLap:
     IN      StopStatus
     AND     LapCountMask
