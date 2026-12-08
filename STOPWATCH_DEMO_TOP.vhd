@@ -70,10 +70,11 @@ BEGIN
               dbg_FETCH => OPEN, dbg_AC => OPEN, dbg_PC => OPEN,
               dbg_NMA => OPEN, dbg_MD => OPEN, dbg_IR => OPEN);
 
-  -- One CS pulse per SCOMP IN/OUT at 0x70-0x7F. Invert KEY1 for BTN.
+  -- Select the stopwatch when SCOMP does an IN or OUT to 0x70-0x7F.
   stop_cs <= (io_read OR io_write) WHEN io_addr(10 DOWNTO 4) = "0000111"
              ELSE '0';
-
+    
+  -- KEY1 is inverted since the button is active low.
   stopwatch : ENTITY WORK.STOPWATCH_PERIPH
     PORT MAP (CLOCK => clock_50, RESETN => resetn, CS => stop_cs,
               IO_WRITE => io_write, IO_ADDR => io_addr(3 DOWNTO 0),
