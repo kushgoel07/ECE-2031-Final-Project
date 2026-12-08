@@ -10,8 +10,8 @@ USE IEEE.STD_LOGIC_1164.ALL;
 ENTITY STOPWATCH_DEMO_TOP IS
   PORT(
     clock_50 : IN  STD_LOGIC;
-    KEY0     : IN  STD_LOGIC;                         -- system reset (active low)
-    KEY1     : IN  STD_LOGIC;                         -- event button (active low)
+    KEY0     : IN  STD_LOGIC;                         
+    KEY1     : IN  STD_LOGIC;                       
     SW       : IN  STD_LOGIC_VECTOR(9 DOWNTO 0);
     LEDR     : OUT STD_LOGIC_VECTOR(9 DOWNTO 0);
     HEX0     : OUT STD_LOGIC_VECTOR(6 DOWNTO 0);
@@ -59,7 +59,6 @@ ARCHITECTURE a OF STOPWATCH_DEMO_TOP IS
 
 BEGIN
 
-  -- Same clocks and reset as Lab 8. The stopwatch uses the raw 50 MHz.
   clocks : PLL_main
     PORT MAP (refclk => clock_50, rst => NOT KEY0,
               outclk_0 => clock_10MHz, locked => resetn);
