@@ -1,11 +1,18 @@
 ; STOPWATCH_DEMO.asm
 ; ECE 2031 Final Project - DE10-Standard stopwatch demo
 ;
-; SW0 run/pause        SW2:1 resolution (00=1ms, 01=10ms, 10=100ms, 11=1s)
-; SW3 reset stopwatch  SW4 save lap      SW5 read lap      SW6 read event
-; SW7 event enable     SW8 clear events  SW9 show last read instead of live time
-; KEY1 records an event in hardware. KEY0 resets the entire system.
-; For SW3-6 and SW8, raise for a moment and lower to rearm.
+; SW0 run/pause
+; SW2 1 resolution (00=1ms, 01=10ms, 10=100ms, 11=1s)
+; SW3 reset stopwatch
+; SW4 save lap
+; SW5 read lap
+; SW6 read event
+; SW7 event enable
+; SW8 clears events
+; SW9 shows the last read instead of live time
+; KEY1 records an event in hardware
+; KEY0 resets the entire system
+; For SW3-6 and SW8 flip up to trigger and then back down before using again.
 ;
 ; Right HEX: tick count. Left HEX in live view: resolution and status nibble.
 ; Status bits 3:0: time wrapped, event lost, lap lost, running.
