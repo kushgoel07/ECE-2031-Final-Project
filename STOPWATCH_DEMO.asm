@@ -31,13 +31,14 @@ ORG 0
     STORE   LastTime
     STORE   LastTag
 
+    ; Only accept the switches once two samples in a row match.
 Scan:
     IN      Switches
     STORE   Sample
     XOR     LastSample
     JNZ     NewSample
 
-    ; A second identical sample accepts the switch settings.
+    ; Find which switches were just flipped up since the last scan.
     LOAD    Sample
     XOR     StableSwitches
     AND     Sample
@@ -45,7 +46,7 @@ Scan:
     LOAD    Sample
     STORE   StableSwitches
 
-    ; Shift the resolution into CTRL[5:4] and add RUN and one-shot RESET.
+    ; Put the resolution, run, and reset bits together and send them to CTRL.
     AND     ResolutionSwitches
     SHIFT   3
     STORE   Control
@@ -59,7 +60,7 @@ Scan:
     OR      Control
     OUT     StopCtrl
 
-    ; Shift SW7 into EN and the rising SW8 into CLEAR.
+    ; Send the event enable from SW7 and the clear from SW8 to EVT_CTRL.
     LOAD    StableSwitches
     AND     EnableSwitch
     SHIFT   -7
@@ -70,6 +71,7 @@ Scan:
     OR      Control
     OUT     EventCtrl
 
+    ; Save or read a lap or event if its switch was just flipped up.
     LOAD    Presses
     AND     SaveLapSwitch
     JZERO   CheckLapRead
@@ -88,58 +90,63 @@ CheckEventRead:
     CALL    ReadEvent
     JUMP    ShowDisplay
 
+    ; The switches changed, so wait for the next scan to make sure they settled.
 NewSample:
     LOAD    Sample
     STORE   LastSample
 
+    ; Show the lap count, event count, and capture enable on the LEDs.
 ShowDisplay:
     IN      StopStatus
-    STORE   LapStatus
+    STORE   StatusValue
     AND     LapCountMask
     STORE   LedBits
     IN      EventStatus
-    STORE   EvtStatus
+    STORE   EventStatusValue
     AND     EventCountMask
     SHIFT   4
     OR      LedBits
     STORE   LedBits
-    LOAD    EvtStatus
+    LOAD    EventStatusValue
     AND     EnabledBit
     SHIFT   2
     OR      LedBits
     OUT     LEDs
 
+    ; Check SW9 to pick the live view or the last read view.
     LOAD    StableSwitches
     AND     ViewSwitch
     JNZ     ShowLastRead
 
+    ; Show the live time on the right and the resolution and status on the left.
     IN      StopTime
     OUT     Hex0
     IN      StopCtrl
     AND     ResolutionBits
     STORE   DisplayBits
-    LOAD    LapStatus
+    LOAD    StatusValue
     AND     RunningBit
     SHIFT   -7
     OR      DisplayBits
     STORE   DisplayBits
-    LOAD    LapStatus
+    LOAD    StatusValue
     AND     LapLostBit
     SHIFT   -4
     OR      DisplayBits
     STORE   DisplayBits
-    LOAD    EvtStatus
+    LOAD    EventStatusValue
     AND     EventLostBit
     SHIFT   -4
     OR      DisplayBits
     STORE   DisplayBits
-    LOAD    LapStatus
+    LOAD    StatusValue
     AND     WrappedBit
     SHIFT   -3
     OR      DisplayBits
     OUT     Hex1
     JUMP    NextScan
 
+    ; Show the last lap or event that was read and its tag.
 ShowLastRead:
     LOAD    LastTime
     OUT     Hex0
@@ -147,15 +154,15 @@ ShowLastRead:
     OUT     Hex1
 
 NextScan:
-    ; Each pass takes about 18 ms at the Lab 8 CPU clock of 10 MHz.
-    ; Keep scanning even on a project without the stock timer.
+
+    ; Wait about 18 ms before scanning the switches again.
     LOAD    ScanDelay
 DelayLoop:
     ADDI    -1
     JNZ     DelayLoop
     JUMP    Scan
 
-; Check occupancy before the destructive read. Timestamp zero is valid.
+; Check that something is saved first, since reading removes it and 0 can be a real time.
 ReadLap:
     IN      StopStatus
     AND     LapCountMask
@@ -194,8 +201,8 @@ LastSample:         DW 0
 StableSwitches:     DW 0
 Presses:            DW 0
 Control:            DW 0
-LapStatus:          DW 0
-EvtStatus:          DW 0
+StatusValue:        DW 0
+EventStatusValue:   DW 0
 LedBits:            DW 0
 DisplayBits:        DW 0
 LastTime:           DW 0
