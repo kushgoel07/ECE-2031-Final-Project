@@ -89,11 +89,9 @@ ARCHITECTURE a OF STOPWATCH_PERIPH IS
 
 BEGIN
 
-  -- ---------------------------------------------------------------
   -- SCOMP side
   -- grab one request on the rising edge of CS and hold its data while
   -- the toggle passes through the synchronizer
-  -- ---------------------------------------------------------------
   PROCESS (RESETN, CS)
   BEGIN
     IF (RESETN = '0') THEN
@@ -119,20 +117,14 @@ BEGIN
   IO_DATA <= read_data WHEN CS = '1' AND IO_WRITE = '0' AND RESETN = '1'
              ELSE (OTHERS => 'Z');
 
-
-  -- ---------------------------------------------------------------
   -- select the number of 50 MHz clocks per stopwatch tick
-  -- ---------------------------------------------------------------
   WITH sw_res SELECT tick_period <=
     CLOCKS_PER_MS       WHEN "00",
     10 * CLOCKS_PER_MS  WHEN "01",
     100 * CLOCKS_PER_MS WHEN "10",
     MAX_PERIOD          WHEN OTHERS;
 
-
-  -- ---------------------------------------------------------------
   -- main logic (everything on CLOCK)
-  -- ---------------------------------------------------------------
   PROCESS (RESETN, CLOCK)
     VARIABLE response   : WORD;
     VARIABLE event_push : BOOLEAN;
